@@ -10,6 +10,14 @@ const LINKING_ERROR =
 export interface RaspNativeModule {
   /** Starts the native checks and begins emitting `threatDetected` events. */
   startRasp(config: RaspConfig): void;
+  /**
+   * Opens a real TLS connection to `host` and compares the leaf
+   * certificate's public-key (SPKI) SHA-256 hash, base64-encoded, against
+   * `pins`. Resolves `true`/`false`; rejects on connection/handshake
+   * failure (DNS, timeout, untrusted chain) rather than treating that as a
+   * pin mismatch. Emits `sslPinningFailure` when it resolves `false`.
+   */
+  verifyCertificatePin(host: string, pins: string[]): Promise<boolean>;
 }
 
 export const RaspModule: RaspNativeModule = NativeModules.RaspReactNative

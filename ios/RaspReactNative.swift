@@ -48,6 +48,33 @@ class RaspReactNative: RCTEventEmitter {
     }
   }
 
+  /**
+   * On-demand SPKI pin check against a live TLS connection to `host` — not
+   * run as part of `startRasp`. Resolves true/false; rejects (rather than
+   * resolving false) on a connection/handshake failure, since that isn't a
+   * pin mismatch. Emits `sslPinningFailure` when it resolves false.
+   */
+  @objc(verifyCertificatePin:pins:resolve:reject:)
+  func verifyCertificatePin(
+    _ host: String,
+    pins: [String],
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    SslPinningDetector.fetchLeafSpkiHash(host: host) { [weak self] result in
+      switch result {
+      case .success(let hash):
+        let matched = pins.contains(hash)
+        if !matched {
+          self?.emit("sslPinningFailure")
+        }
+        resolve(matched)
+      case .failure(let error):
+        reject("SSL_PINNING_CHECK_FAILED", "\(error)", error)
+      }
+    }
+  }
+
   private func emit(_ threatType: String) {
     guard hasListeners else { return }
     sendEvent(withName: "threatDetected", body: threatType)

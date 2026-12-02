@@ -10,6 +10,7 @@ Implemented so far:
 - `appIntegrity` — repackaging/tamper detection: Android checks the installed package name + signing certificate hash against `androidConfig`; iOS checks the bundle ID + Apple Team ID (via the `application-identifier` entitlement) against `iosConfig`
 - `hooks` — hooking framework detection (Frida, Xposed/LSPosed, Substrate/Substitute): scans loaded libraries/images, known package names or classes, known file paths, and probes Frida's default listening ports
 - `unofficialStore` — sideload detection: Android checks the install source against Google Play + `androidConfig.supportedAlternativeStores`; iOS checks for an App Store/TestFlight receipt
+- `sslPinningFailure` — SSL/public-key pinning, but unlike the checks above this one isn't run automatically by `startRasp`. Call `verifyCertificatePin(host, pins)` explicitly wherever you want it enforced (e.g. right before sending credentials); see [SSL pinning](#ssl-pinning) below.
 
 Everything else in [the full threat list](#planned-threats) is reserved API surface (`ThreatType` already includes them) but not yet wired to a native check — see Roadmap.
 
@@ -60,6 +61,38 @@ startRasp(config, actions);
 removeThreatListeners();
 ```
 
+## SSL pinning
+
+`verifyCertificatePin(host, pins)` opens a real TLS connection to `host` and compares the leaf certificate's **public key** (SPKI) SHA-256 hash, base64-encoded, against `pins`. It's a public-key pin (not a certificate pin), so it survives certificate renewal as long as the key stays the same.
+
+```ts
+import { verifyCertificatePin } from 'rasp-react-native';
+
+const pinned = await verifyCertificatePin('api.avibra.com', [
+  '<base64-sha256-of-spki>',
+  '<base64-sha256-of-backup-spki>', // e.g. a backup/rotation key
+]);
+
+if (!pinned) {
+  // also emits `sslPinningFailure` through the same listener startRasp/useRasp registers
+}
+```
+
+Get a host's current SPKI pin to configure (OpenSSL):
+
+```bash
+openssl s_client -connect api.avibra.com:443 -servername api.avibra.com < /dev/null 2>/dev/null \
+  | openssl x509 -pubkey -noout \
+  | openssl pkey -pubin -outform der \
+  | openssl dgst -sha256 -binary \
+  | openssl enc -base64
+```
+
+Notes:
+- This is an on-demand check, not a background scan — nothing calls it unless your code does. It does not intercept or block the app's own network stack (fetch/axios/etc.); it's a separate TLS probe against `host`.
+- The promise **rejects** (rather than resolving `false`) on a connection/handshake failure (DNS, timeout, untrusted chain) — that's a network problem, not a pin mismatch, so don't treat a rejection as a detected threat.
+- Always configure at least one backup pin (e.g. the next key you plan to rotate to) — pinning a single key with no backup means a future key rotation locks out the app until it's updated.
+
 ## Example app
 
 `example/` is a bare React Native app (generated with the RN CLI) wired to this library's source via a `file:..` dependency, for manual testing on a device/emulator. It shows every detected threat on screen (see `example/App.tsx`).
@@ -92,7 +125,8 @@ Most checks won't fire anything on a stock, unrooted emulator/simulator with an 
 2. ~~App integrity / signature (tamper) detection~~
 3. ~~Hooking framework detection (Frida, Xposed/LSPosed)~~
 4. ~~Unofficial store / sideload detection~~
-5. Remaining Android-only and iOS-only checks
+5. ~~SSL pinning (`verifyCertificatePin`)~~
+6. Remaining Android-only and iOS-only checks
 
 ## Notes
 

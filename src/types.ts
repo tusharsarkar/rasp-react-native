@@ -20,7 +20,8 @@ export type ThreatType =
   | 'locationSpoofing'
   | 'unsecureWifi'
   | 'automation'
-  | 'bootloader';
+  | 'bootloader'
+  | 'sslPinningFailure'; // verifyCertificatePin() found no pin match for the host
 
 export interface AndroidConfig {
   packageName: string;

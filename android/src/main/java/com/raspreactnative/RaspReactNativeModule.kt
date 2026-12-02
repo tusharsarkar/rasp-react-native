@@ -1,8 +1,10 @@
 package com.raspreactnative
 
+import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.util.concurrent.Executors
@@ -40,6 +42,28 @@ class RaspReactNativeModule(reactContext: ReactApplicationContext) :
         if (UnofficialStoreDetector.isUnofficialStore(context, androidConfig.supportedAlternativeStores)) {
           emit("unofficialStore")
         }
+      }
+    }
+  }
+
+  /**
+   * On-demand SPKI pin check against a live TLS connection to `host` — not
+   * run as part of `startRasp`. Resolves true/false; rejects (rather than
+   * resolving false) on a connection/handshake failure, since that isn't a
+   * pin mismatch. Emits `sslPinningFailure` when it resolves false.
+   */
+  @ReactMethod
+  fun verifyCertificatePin(host: String, pins: ReadableArray, promise: Promise) {
+    executor.execute {
+      try {
+        val pinList = (0 until pins.size()).mapNotNull { pins.getString(it) }
+        val matched = SslPinningDetector.isPinMatched(host, pinList)
+        if (!matched) {
+          emit("sslPinningFailure")
+        }
+        promise.resolve(matched)
+      } catch (e: Exception) {
+        promise.reject("SSL_PINNING_CHECK_FAILED", e.message, e)
       }
     }
   }

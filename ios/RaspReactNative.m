@@ -5,4 +5,9 @@
 
 RCT_EXTERN_METHOD(startRasp : (NSDictionary *)config)
 
+RCT_EXTERN_METHOD(verifyCertificatePin:(NSString *)host
+                  pins:(NSArray *)pins
+                  resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject)
+
 @end

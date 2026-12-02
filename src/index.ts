@@ -43,4 +43,19 @@ export function removeThreatListeners(): void {
   subscription = null;
 }
 
+/**
+ * Checks `host`'s current TLS certificate against `pins` (base64 SHA-256
+ * hashes of the leaf certificate's SubjectPublicKeyInfo). Call this
+ * explicitly wherever you want pinning enforced (e.g. before sending
+ * credentials) — unlike the other checks, this isn't run automatically by
+ * `startRasp`. Also emits `sslPinningFailure` through the same listener
+ * registered by `startRasp`/`useRasp` when it resolves `false`.
+ */
+export function verifyCertificatePin(
+  host: string,
+  pins: string[]
+): Promise<boolean> {
+  return RaspModule.verifyCertificatePin(host, pins);
+}
+
 export { useRasp } from './useRasp';

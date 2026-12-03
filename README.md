@@ -7,7 +7,7 @@ Runtime Application Self-Protection (RASP) for React Native. Native checks run o
 Implemented so far:
 - `privilegedAccess` — root (Android) / jailbreak (iOS) detection
 - `debug` — attached debugger detection
-- `appIntegrity` — repackaging/tamper detection: Android checks the installed package name + signing certificate hash against `androidConfig`; iOS checks the bundle ID + Apple Team ID (via the `application-identifier` entitlement) against `iosConfig`
+- `appIntegrity` — repackaging/tamper detection: Android checks the installed package name + signing certificate hash against `androidConfig`; iOS checks the bundle ID + Apple Team ID (via the `application-identifier` entitlement), and optionally the code-signing certificate hash, against `iosConfig`
 - `hooks` — hooking framework detection (Frida, Xposed/LSPosed, Substrate/Substitute): scans loaded libraries/images, known package names or classes, known file paths, and probes Frida's default listening ports
 - `unofficialStore` — sideload detection: Android checks the install source against Google Play + `androidConfig.supportedAlternativeStores`; iOS checks for an App Store/TestFlight receipt
 - `sslPinningFailure` — SSL/public-key pinning, but unlike the checks above this one isn't run automatically by `startRasp`. Call `verifyCertificatePin(host, pins)` explicitly wherever you want it enforced (e.g. right before sending credentials); see [SSL pinning](#ssl-pinning) below.
@@ -36,6 +36,7 @@ function App() {
       iosConfig: {
         appBundleId: 'com.avibra.lifex',
         appTeamId: '<APPLE_TEAM_ID>',
+        certificateHashes: ['<base64-sha256-of-der-signing-cert>'], // optional, see below
       },
       isProd: true,
     },
@@ -92,6 +93,23 @@ Notes:
 - This is an on-demand check, not a background scan — nothing calls it unless your code does. It does not intercept or block the app's own network stack (fetch/axios/etc.); it's a separate TLS probe against `host`.
 - The promise **rejects** (rather than resolving `false`) on a connection/handshake failure (DNS, timeout, untrusted chain) — that's a network problem, not a pin mismatch, so don't treat a rejection as a detected threat.
 - Always configure at least one backup pin (e.g. the next key you plan to rotate to) — pinning a single key with no backup means a future key rotation locks out the app until it's updated.
+
+## iOS certificate hash (appIntegrity)
+
+`iosConfig.certificateHashes` is optional and mirrors Android's `certificateHashes`: when set, `appIntegrity` also fires if none of the app's code-signing certificates (SHA-256 of the DER cert, base64-encoded) match the list. Leave it empty/omitted to check only bundle ID + Team ID.
+
+**Caveats:**
+- An App Store (or TestFlight) build is re-signed by Apple, so at runtime the certificate is Apple's distribution certificate, not your original developer certificate. This check is only reliable for ad-hoc/enterprise distribution where your own signing certificate is preserved — don't configure it for an App Store build without first confirming what hash Apple's re-signed binary actually reports.
+- This (and the existing Team ID check) call Security framework APIs (`SecTask*`, `SecCode*`/`SecStaticCode*`) whose headers aren't shipped in the iOS SDK — they're redeclared manually in `AppIntegrityDetector.swift`. The Team ID APIs are documented-available on iOS (just missing the header); the Code Signing Services APIs used for the certificate hash have no such documented iOS support, so `certificateHashes` degrades gracefully (skips the check, same as leaving it unconfigured) if they don't work at runtime on-device. Verify this empirically before relying on it in production.
+
+Get the hash of a built `.app`/`.ipa`'s signing certificate:
+
+```bash
+codesign -d --extract-certificates YourApp.app   # writes codesign0, codesign1, ... (DER certs)
+openssl dgst -sha256 -binary codesign0 | openssl enc -base64
+```
+
+`codesign0` is typically the leaf (signing) certificate; inspect the others if you need an intermediate.
 
 ## Example app
 

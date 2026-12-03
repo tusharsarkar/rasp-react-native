@@ -40,10 +40,16 @@ class RaspReactNative: RCTEventEmitter {
 
       if let iosConfig = config["iosConfig"] as? [String: Any],
         let bundleId = iosConfig["appBundleId"] as? String,
-        let teamId = iosConfig["appTeamId"] as? String,
-        AppIntegrityDetector.isTampered(expectedBundleId: bundleId, expectedTeamId: teamId)
+        let teamId = iosConfig["appTeamId"] as? String
       {
-        self.emit("appIntegrity")
+        let certificateHashes = iosConfig["certificateHashes"] as? [String] ?? []
+        if AppIntegrityDetector.isTampered(
+          expectedBundleId: bundleId,
+          expectedTeamId: teamId,
+          expectedCertificateHashes: certificateHashes
+        ) {
+          self.emit("appIntegrity")
+        }
       }
     }
   }
